@@ -9,50 +9,68 @@
     background: #000; overflow: hidden;
     font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
   }
-  #stage {
-    position: relative;
-    width: 100vw; height: 100vh;
-    background: #000;
-  }
+  #stage { position: relative; width: 100vw; height: 100vh; background: #000; }
   /* mirror both layers together so drawing stays aligned to the live image */
-  #mirror {
-    position: absolute; inset: 0;
-    transform: scaleX(-1);
-  }
+  #mirror { position: absolute; inset: 0; transform: scaleX(-1); }
   video#cam {
-    position: absolute; inset: 0;
-    width: 100%; height: 100%;
+    position: absolute; inset: 0; width: 100%; height: 100%;
     object-fit: cover;
-    filter: brightness(0.72) contrast(1.08) saturate(0.9);
+    filter: brightness(0.68) contrast(1.12) saturate(0.85);
   }
-  canvas#fx {
-    position: absolute; inset: 0;
-    width: 100%; height: 100%;
-  }
+  canvas#fx { position: absolute; inset: 0; width: 100%; height: 100%; }
+  canvas#flash { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: screen; }
   #vignette {
-    position: absolute; inset: 0;
-    pointer-events: none;
-    background: radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 45%, rgba(0,0,0,0.75) 100%);
+    position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 40%, rgba(0,0,0,0.8) 100%);
   }
-  #hud {
-    position: absolute; top: 18px; left: 50%; transform: translateX(-50%);
-    color: #ffd9a0; font-size: 13px; letter-spacing: 0.06em;
-    text-transform: uppercase; opacity: 0.8;
-    text-shadow: 0 0 10px rgba(255,140,20,0.8);
+  #scanlines {
+    position: absolute; inset: 0; pointer-events: none; opacity: 0.05;
+    background: repeating-linear-gradient(0deg, #fff 0px, #fff 1px, transparent 1px, transparent 3px);
+  }
+
+  /* ---- HUD ---- */
+  #hud-tl {
+    position: absolute; top: 16px; left: 16px;
+    color: #ffcf8a; font-family: "SF Mono", "Consolas", monospace;
+    font-size: 10.5px; letter-spacing: 0.05em; line-height: 1.65;
+    text-shadow: 0 0 6px rgba(255,140,20,0.9);
+    padding: 10px 14px; opacity: 0.88;
+    border-left: 2px solid rgba(255,160,50,0.55);
+    background: linear-gradient(90deg, rgba(255,120,20,0.08), transparent);
+  }
+  #hud-tl .row { display:flex; gap:8px; }
+  #hud-tl .lbl { opacity: 0.55; width: 92px; display:inline-block; }
+  #hud-tl .val { color:#ffe9c2; }
+  #hud-tl .ok  { color:#8fffb0; text-shadow:0 0 6px rgba(120,255,150,0.8); }
+
+  #hud-center {
+    position: absolute; top: 22px; left: 50%; transform: translateX(-50%);
+    color: #ffd9a0; font-size: 12.5px; letter-spacing: 0.14em;
+    text-transform: uppercase; opacity: 0.85; font-weight: 600;
+    text-shadow: 0 0 10px rgba(255,140,20,0.85);
     pointer-events: none; text-align: center;
     transition: opacity 0.4s ease;
   }
+  #hud-corners span {
+    position: absolute; width: 22px; height: 22px;
+    border: 1.5px solid rgba(255,160,60,0.55);
+    opacity: 0.7;
+  }
+  #hud-corners .tl { top:10px; left:10px; border-right:none; border-bottom:none; }
+  #hud-corners .tr { top:10px; right:10px; border-left:none; border-bottom:none; }
+  #hud-corners .bl { bottom:10px; left:10px; border-right:none; border-top:none; }
+  #hud-corners .br { bottom:10px; right:10px; border-left:none; border-top:none; }
+
   #startOverlay {
-    position: absolute; inset: 0;
-    background: #000;
+    position: absolute; inset: 0; background: #000;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     gap: 18px; color: #ffe3ba; text-align: center; z-index: 10;
   }
   #startOverlay h1 {
-    font-weight: 500; font-size: 20px; letter-spacing: 0.05em;
+    font-weight: 500; font-size: 21px; letter-spacing: 0.06em;
     color: #ffc266; text-shadow: 0 0 18px rgba(255,140,20,0.6); margin: 0;
   }
-  #startOverlay p { max-width: 340px; font-size: 13px; opacity: 0.65; line-height: 1.5; margin: 0; }
+  #startOverlay p { max-width: 360px; font-size: 13px; opacity: 0.65; line-height: 1.55; margin: 0; }
   #startBtn {
     padding: 12px 30px; font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase;
     background: linear-gradient(135deg, #ff9a2e, #d94f00);
@@ -68,9 +86,9 @@
 <div id="stage">
   <div id="startOverlay">
     <h1>Sling Ring Portal</h1>
-    <p>Allow camera access, then hold your palm open toward the camera —
-       spread your fingers to weave the threads, and a portal will burn open at your hand.
-       Show both palms for a full cat's‑cradle web.</p>
+    <p>Allow camera access. Hold one palm open toward the camera and spread your fingers to
+       ignite a sigil. Bring both palms up and weave the threads between them —
+       cat's‑cradle style — to open a full portal.</p>
     <button id="startBtn">Open Camera</button>
     <div id="loadingNote"></div>
   </div>
@@ -79,8 +97,20 @@
     <video id="cam" autoplay playsinline muted></video>
     <canvas id="fx"></canvas>
   </div>
+  <canvas id="flash"></canvas>
   <div id="vignette"></div>
-  <div id="hud">Show your palm to open a portal</div>
+  <div id="scanlines"></div>
+
+  <div id="hud-corners">
+    <span class="tl"></span><span class="tr"></span><span class="bl"></span><span class="br"></span>
+  </div>
+  <div id="hud-tl">
+    <div class="row"><span class="lbl">HANDS</span><span class="val" id="hHands">0</span></div>
+    <div class="row"><span class="lbl">THREADS</span><span class="val" id="hThreads">0</span></div>
+    <div class="row"><span class="lbl">SIGIL</span><span class="val" id="hState">OFFLINE</span></div>
+    <div class="row"><span class="lbl">SYNC</span><span class="val ok" id="hSync">00%</span></div>
+  </div>
+  <div id="hud-center">Show your palm to open a portal</div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
@@ -92,21 +122,25 @@
   const video   = document.getElementById("cam");
   const canvas  = document.getElementById("fx");
   const ctx     = canvas.getContext("2d");
-  const hud     = document.getElementById("hud");
+  const flashCv = document.getElementById("flash");
+  const fctx    = flashCv.getContext("2d");
+  const hudCenter = document.getElementById("hud-center");
   const overlay = document.getElementById("startOverlay");
   const loadingNote = document.getElementById("loadingNote");
+  const hHands = document.getElementById("hHands");
+  const hThreads = document.getElementById("hThreads");
+  const hState = document.getElementById("hState");
+  const hSync = document.getElementById("hSync");
 
   let W = 0, H = 0;
   function resize(){
-    W = canvas.width  = window.innerWidth;
-    H = canvas.height = window.innerHeight;
+    W = canvas.width  = flashCv.width  = window.innerWidth;
+    H = canvas.height = flashCv.height = window.innerHeight;
   }
   window.addEventListener("resize", resize);
   resize();
 
   // ---------------------------------------------------------------
-  // Hand landmark indices we care about
-  // 0 wrist, 4 thumb tip, 8 index tip, 12 middle tip, 16 ring tip, 20 pinky tip
   const TIPS = [4, 8, 12, 16, 20];
   const PIPS = [3, 6, 10, 14, 18];
 
@@ -133,12 +167,8 @@
     idxs.forEach(i => { x += lm[i].x; y += lm[i].y; z += lm[i].z||0; });
     return { x: x/idxs.length, y: y/idxs.length, z: z/idxs.length };
   }
+  function palmScale(lm){ return dist(lm[0], lm[9]); }
 
-  function palmScale(lm){
-    return dist(lm[0], lm[9]); // wrist to middle mcp, normalized 0-1 units
-  }
-
-  // convert normalized landmark (0..1) to canvas pixel space, replicating object-fit:cover
   function toPixel(pt, videoW, videoH){
     const scale = Math.max(W / videoW, H / videoH);
     const drawW = videoW * scale, drawH = videoH * scale;
@@ -146,24 +176,32 @@
     return { x: offX + pt.x * drawW, y: offY + pt.y * drawH };
   }
 
+  function easeOutBack(x){
+    const c1 = 1.70158, c3 = c1 + 1;
+    return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+  }
+  function easeOutCubic(x){ return 1 - Math.pow(1 - x, 3); }
+  function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+  function lerp(a,b,f){ return a + (b-a)*f; }
+
   // ---------------------------------------------------------------
   // Particle pool: embers + string sparks
   class Spark {
-    constructor(){ this.life = 0; this.maxLife = 1; this.dead = true; }
-    spawnAt(x, y, ang, spd, hueBase){
+    constructor(){ this.dead = true; }
+    spawnAt(x, y, ang, spd, hueBase, sizeMul){
       this.x = x; this.y = y;
       this.vx = Math.cos(ang) * spd; this.vy = Math.sin(ang) * spd;
-      this.size = 0.8 + Math.random()*2.2;
+      this.size = (0.8 + Math.random()*2.2) * (sizeMul||1);
       this.life = 0;
-      this.maxLife = 26 + Math.random()*40;
+      this.maxLife = 24 + Math.random()*44;
       this.hue = hueBase + Math.random()*14 - 7;
       this.dead = false;
-      this.drag = 0.96;
+      this.drag = 0.955;
     }
     step(){
       if (this.dead) return;
       this.life++;
-      this.vy += 0.018;
+      this.vy += 0.017;
       this.vx *= this.drag; this.vy *= this.drag;
       this.x += this.vx; this.y += this.vy;
       if (this.life > this.maxLife) this.dead = true;
@@ -185,64 +223,149 @@
       ctx.fill();
     }
   }
-
-  const POOL_SIZE = 260;
+  const POOL_SIZE = 420;
   const pool = Array.from({length: POOL_SIZE}, () => new Spark());
   let poolCursor = 0;
-  function emitSpark(x, y, ang, spd, hue){
+  function emitSpark(x, y, ang, spd, hue, sizeMul){
     const s = pool[poolCursor];
     poolCursor = (poolCursor + 1) % POOL_SIZE;
-    s.spawnAt(x, y, ang, spd, hue);
+    s.spawnAt(x, y, ang, spd, hue, sizeMul);
+  }
+  function burst(x, y, n, hue, spdMin, spdMax){
+    for (let i=0;i<n;i++){
+      const a = Math.random()*Math.PI*2;
+      emitSpark(x, y, a, spdMin + Math.random()*(spdMax-spdMin), hue, 1.3);
+    }
+  }
+
+  // Shockwave rings (portal-open boom)
+  const shocks = [];
+  function spawnShock(x,y,maxR,hue,width){
+    shocks.push({x,y,r:maxR*0.05,maxR,life:0,maxLife:34,hue,width:width||6});
+  }
+  function stepShocks(){
+    for (let i=shocks.length-1;i>=0;i--){
+      const s = shocks[i];
+      s.life++;
+      const p = s.life/s.maxLife;
+      s.r = lerp(s.r, s.maxR, 0.14);
+      if (p >= 1){ shocks.splice(i,1); continue; }
+      const a = (1-p);
+      ctx.save();
+      ctx.shadowColor = `hsla(${s.hue},100%,60%,0.9)`;
+      ctx.shadowBlur = 18;
+      ctx.strokeStyle = `hsla(${s.hue},100%,70%,${a*0.8})`;
+      ctx.lineWidth = s.width * a + 0.6;
+      ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,Math.PI*2); ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // Screen flash (radial white-orange bloom) drawn on separate canvas
+  let flashStrength = 0;
+  function triggerFlash(amount){ flashStrength = Math.min(1, flashStrength + amount); }
+  function stepFlash(cx, cy){
+    fctx.clearRect(0,0,W,H);
+    if (flashStrength > 0.01){
+      const r = Math.max(W,H) * 0.6 * flashStrength;
+      const g = fctx.createRadialGradient(cx,cy,0,cx,cy,r);
+      g.addColorStop(0, `rgba(255,235,200,${0.55*flashStrength})`);
+      g.addColorStop(0.4, `rgba(255,160,60,${0.25*flashStrength})`);
+      g.addColorStop(1, "rgba(255,120,20,0)");
+      fctx.fillStyle = g;
+      fctx.fillRect(0,0,W,H);
+      flashStrength *= 0.88;
+      if (flashStrength < 0.01) flashStrength = 0;
+    }
   }
 
   // ---------------------------------------------------------------
-  // Portal ring rendering (canvas-native)
+  // Portal rendering — layered, intricate mandala with an opening animation
   let t = 0;
 
-  function drawPortal(cx, cy, radius, strength){
+  function drawGreekKeyRing(radius, count, thickness, colorA, alphaMul){
+    ctx.save();
+    ctx.strokeStyle = colorA;
+    ctx.lineWidth = thickness;
+    ctx.globalAlpha *= alphaMul;
+    const step = (Math.PI*2)/count;
+    for (let i=0;i<count;i++){
+      const a0 = i*step;
+      const r1 = radius*0.97, r2 = radius*1.03;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a0)*r1, Math.sin(a0)*r1);
+      ctx.lineTo(Math.cos(a0+step*0.5)*r2, Math.sin(a0+step*0.5)*r2);
+      ctx.lineTo(Math.cos(a0+step)*r1, Math.sin(a0+step)*r1);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawPortal(cx, cy, radius, strength, openT){
     if (!isFinite(cx) || !isFinite(cy) || !isFinite(radius) || radius <= 0 || strength <= 0.001) return;
+
+    const bounce = easeOutBack(clamp(openT,0,1));   // overshoot-settle scale for the "snap open" feel
+    const spinBoost = 1 + (1-clamp(openT,0,1))*3.2;  // rings spin fast on opening, settle to normal speed
+    const R = radius * clamp(bounce, 0, 1.35);
+
     ctx.save();
     ctx.translate(cx, cy);
+    ctx.globalAlpha = strength;
 
-    let g = ctx.createRadialGradient(0,0,0,0,0,radius*1.35);
-    g.addColorStop(0, `rgba(255,140,30,${0.45*strength})`);
-    g.addColorStop(0.5, `rgba(255,90,10,${0.18*strength})`);
+    // ambient haze
+    let g = ctx.createRadialGradient(0,0,0,0,0,R*1.5);
+    g.addColorStop(0, `rgba(255,140,30,0.5)`);
+    g.addColorStop(0.5, `rgba(255,90,10,0.2)`);
     g.addColorStop(1, "rgba(255,60,0,0)");
     ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(0,0,radius*1.35,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0,0,R*1.5,0,Math.PI*2); ctx.fill();
 
-    ctx.strokeStyle = `rgba(138,58,6,${0.55*strength})`;
-    ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.arc(0,0,radius,0,Math.PI*2); ctx.stroke();
+    // outermost faint containment ring
+    ctx.strokeStyle = "rgba(120,50,6,0.5)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(0,0,R*1.06,0,Math.PI*2); ctx.stroke();
 
+    // 1: outer spike ring
     ctx.save();
-    ctx.rotate(t*0.09);
-    ctx.shadowColor = "rgba(255,150,40,0.9)";
-    ctx.shadowBlur = 6;
-    const spikeN = 30;
+    ctx.rotate(t*0.09*spinBoost);
+    ctx.shadowColor = "rgba(255,150,40,0.9)"; ctx.shadowBlur = 6;
+    const spikeN = 32;
     for (let i=0;i<spikeN;i++){
       const a = (Math.PI*2/spikeN)*i;
-      ctx.save();
-      ctx.rotate(a);
+      ctx.save(); ctx.rotate(a);
+      const long = i % 4 === 0;
+      const rr = R * (long ? 1.0 : 0.965);
       ctx.beginPath();
-      ctx.moveTo(0,-radius);
-      ctx.lineTo(radius*0.026, -radius*0.895);
-      ctx.lineTo(-radius*0.026, -radius*0.895);
+      ctx.moveTo(0,-R);
+      ctx.lineTo(R*0.024, -rr*0.895);
+      ctx.lineTo(-R*0.024, -rr*0.895);
       ctx.closePath();
-      ctx.fillStyle = `rgba(255,150,40,${0.9*strength})`;
+      ctx.fillStyle = long ? "rgba(255,190,90,0.95)" : "rgba(255,140,40,0.85)";
+      ctx.fill();
+      // tiny star at spike tip
+      ctx.beginPath();
+      ctx.fillStyle = "rgba(255,240,200,0.9)";
+      ctx.arc(0,-R*1.01,R*0.008,0,Math.PI*2);
       ctx.fill();
       ctx.restore();
     }
     ctx.restore();
 
+    // 2: greek-key woven ring (extra intricacy layer)
     ctx.save();
-    ctx.rotate(-t*0.14);
-    ctx.strokeStyle = `rgba(255,179,86,${0.85*strength})`;
-    ctx.lineWidth = radius*0.006;
-    const tickN = 46;
+    ctx.rotate(-t*0.05*spinBoost);
+    drawGreekKeyRing(R*0.94, 54, R*0.006, "rgba(255,170,70,0.65)", 1);
+    ctx.restore();
+
+    // 3: dense tick ring (counter-rotating)
+    ctx.save();
+    ctx.rotate(-t*0.14*spinBoost);
+    ctx.strokeStyle = "rgba(255,179,86,0.85)";
+    ctx.lineWidth = R*0.006;
+    const tickN = 50;
     for (let i=0;i<tickN;i++){
       const a = (Math.PI*2/tickN)*i;
-      const r1 = radius*0.855, r2 = radius*0.915;
+      const r1 = R*0.855, r2 = R*0.915;
       ctx.beginPath();
       ctx.moveTo(Math.cos(a)*r1, Math.sin(a)*r1);
       ctx.lineTo(Math.cos(a)*r2, Math.sin(a)*r2);
@@ -250,69 +373,109 @@
     }
     ctx.restore();
 
+    // 4: dashed mid ring with small diamonds
     ctx.save();
-    ctx.rotate(t*0.2);
-    ctx.strokeStyle = `rgba(255,154,52,${0.85*strength})`;
-    ctx.lineWidth = radius*0.014;
-    ctx.setLineDash([radius*0.02, radius*0.045]);
-    ctx.beginPath(); ctx.arc(0,0,radius*0.735,0,Math.PI*2); ctx.stroke();
+    ctx.rotate(t*0.2*spinBoost);
+    ctx.strokeStyle = "rgba(255,154,52,0.85)";
+    ctx.lineWidth = R*0.013;
+    ctx.setLineDash([R*0.02, R*0.045]);
+    ctx.beginPath(); ctx.arc(0,0,R*0.775,0,Math.PI*2); ctx.stroke();
     ctx.setLineDash([]);
-    ctx.restore();
-
-    ctx.save();
-    ctx.rotate(-t*0.28);
-    ctx.strokeStyle = `rgba(255,227,168,${0.85*strength})`;
-    ctx.lineWidth = radius*0.005;
-    const tickN2 = 38;
-    for (let i=0;i<tickN2;i++){
-      const a = (Math.PI*2/tickN2)*i;
-      const r1 = radius*0.60, r2 = radius*0.645;
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(a)*r1, Math.sin(a)*r1);
-      ctx.lineTo(Math.cos(a)*r2, Math.sin(a)*r2);
-      ctx.stroke();
+    const diamN = 16;
+    for (let i=0;i<diamN;i++){
+      const a = (Math.PI*2/diamN)*i;
+      ctx.save(); ctx.rotate(a); ctx.translate(0,-R*0.775);
+      ctx.rotate(Math.PI/4);
+      ctx.fillStyle = "rgba(255,205,130,0.85)";
+      const s2 = R*0.012;
+      ctx.fillRect(-s2/2,-s2/2,s2,s2);
+      ctx.restore();
     }
     ctx.restore();
 
+    // 5: secondary rune ring — small rectangular glyph-like marks, varied length (looks "written")
     ctx.save();
-    ctx.rotate(t*0.32);
-    ctx.strokeStyle = `rgba(255,199,114,${0.9*strength})`;
-    ctx.lineWidth = radius*0.009;
-    ctx.beginPath(); ctx.arc(0,0,radius*0.535,0,Math.PI*2); ctx.stroke();
-    ctx.restore();
-
-    const flick = 0.85 + Math.sin(t*9)*0.08 + (Math.random()*0.06);
-    ctx.save();
-    ctx.shadowColor = "rgba(255,190,110,0.9)";
-    ctx.shadowBlur = 14;
-    ctx.strokeStyle = `rgba(255,212,138,${flick*strength})`;
-    ctx.lineWidth = radius*0.018;
-    ctx.beginPath(); ctx.arc(0,0,radius*0.41,0,Math.PI*2); ctx.stroke();
-    ctx.restore();
-
-    ctx.save();
-    ctx.rotate(t*0.11);
-    ctx.shadowColor = "rgba(255,150,60,0.8)";
-    ctx.shadowBlur = 10;
-    ctx.strokeStyle = `rgba(255,177,77,${0.7*strength})`;
-    ctx.lineWidth = radius*0.01;
+    ctx.rotate(-t*0.22*spinBoost);
+    ctx.strokeStyle = "rgba(255,200,130,0.8)";
     ctx.lineCap = "round";
-    const spikes = 22;
-    for (let i=0;i<spikes;i++){
-      const a = (Math.PI*2/spikes)*i;
-      const len = radius*(0.22 + (i%3)*0.05);
-      const r1 = radius*0.17;
-      ctx.globalAlpha = 0.4 + (i%4)*0.15;
+    const runeN = 60;
+    for (let i=0;i<runeN;i++){
+      const a = (Math.PI*2/runeN)*i;
+      const len = R*(0.02 + (Math.sin(i*12.9898)*0.5+0.5)*0.035);
+      const r1 = R*0.685;
+      ctx.lineWidth = R*0.004;
       ctx.beginPath();
       ctx.moveTo(Math.cos(a)*r1, Math.sin(a)*r1);
       ctx.lineTo(Math.cos(a)*(r1+len), Math.sin(a)*(r1+len));
       ctx.stroke();
     }
-    ctx.globalAlpha = 1;
     ctx.restore();
 
+    // 6: inner tick ring (counter-rotating fast)
+    ctx.save();
+    ctx.rotate(-t*0.28*spinBoost);
+    ctx.strokeStyle = "rgba(255,227,168,0.85)";
+    ctx.lineWidth = R*0.005;
+    const tickN2 = 40;
+    for (let i=0;i<tickN2;i++){
+      const a = (Math.PI*2/tickN2)*i;
+      const r1 = R*0.585, r2 = R*0.635;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a)*r1, Math.sin(a)*r1);
+      ctx.lineTo(Math.cos(a)*r2, Math.sin(a)*r2);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 7: bright glyph ring near core, with small orbiting sigil dots
+    ctx.save();
+    ctx.rotate(t*0.32*spinBoost);
+    ctx.strokeStyle = "rgba(255,199,114,0.9)";
+    ctx.lineWidth = R*0.009;
+    ctx.beginPath(); ctx.arc(0,0,R*0.52,0,Math.PI*2); ctx.stroke();
+    const dotN = 12;
+    for (let i=0;i<dotN;i++){
+      const a = (Math.PI*2/dotN)*i;
+      ctx.beginPath();
+      ctx.fillStyle = "rgba(255,235,190,0.95)";
+      ctx.shadowColor = "rgba(255,200,120,0.9)"; ctx.shadowBlur = 6;
+      ctx.arc(Math.cos(a)*R*0.52, Math.sin(a)*R*0.52, R*0.012, 0, Math.PI*2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 8: solid bright rim just outside core, with flicker
+    const flick = 0.85 + Math.sin(t*9)*0.08 + (Math.random()*0.06);
+    ctx.save();
+    ctx.shadowColor = "rgba(255,190,110,0.9)"; ctx.shadowBlur = 16;
+    ctx.strokeStyle = `rgba(255,212,138,${flick})`;
+    ctx.lineWidth = R*0.02;
+    ctx.beginPath(); ctx.arc(0,0,R*0.40,0,Math.PI*2); ctx.stroke();
+    ctx.restore();
+
+    // radiant burst spikes
+    ctx.save();
+    ctx.rotate(t*0.11*spinBoost);
+    ctx.shadowColor = "rgba(255,150,60,0.8)"; ctx.shadowBlur = 10;
+    ctx.strokeStyle = "rgba(255,177,77,0.7)";
+    ctx.lineWidth = R*0.01; ctx.lineCap = "round";
+    const spikes = 26;
+    for (let i=0;i<spikes;i++){
+      const a = (Math.PI*2/spikes)*i;
+      const len = R*(0.22 + (i%3)*0.055);
+      const r1 = R*0.16;
+      ctx.globalAlpha = strength * (0.4 + (i%4)*0.15);
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a)*r1, Math.sin(a)*r1);
+      ctx.lineTo(Math.cos(a)*(r1+len), Math.sin(a)*(r1+len));
+      ctx.stroke();
+    }
+    ctx.globalAlpha = strength;
+    ctx.restore();
+
+    // glowing core
     const pulse = 1 + Math.sin(t*4)*0.045;
-    let core = ctx.createRadialGradient(0,0,0,0,0,radius*0.34*pulse);
+    let core = ctx.createRadialGradient(0,0,0,0,0,R*0.335*pulse);
     core.addColorStop(0.0, "#fffaf0");
     core.addColorStop(0.18, "#ffe9b0");
     core.addColorStop(0.38, "#ffb238");
@@ -320,30 +483,62 @@
     core.addColorStop(0.82, "#c9430a");
     core.addColorStop(1.0, "rgba(120,30,0,0)");
     ctx.save();
-    ctx.shadowColor = "rgba(255,150,40,0.8)";
-    ctx.shadowBlur = 30;
+    ctx.shadowColor = "rgba(255,150,40,0.8)"; ctx.shadowBlur = 32;
     ctx.fillStyle = core;
-    ctx.globalAlpha = strength;
-    ctx.beginPath(); ctx.arc(0,0,radius*0.34*pulse,0,Math.PI*2); ctx.fill();
-
+    ctx.beginPath(); ctx.arc(0,0,R*0.335*pulse,0,Math.PI*2); ctx.fill();
     ctx.shadowBlur = 18;
     ctx.fillStyle = "rgba(255,253,245,0.95)";
-    ctx.beginPath(); ctx.arc(0,0,radius*0.145*pulse,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0,0,R*0.14*pulse,0,Math.PI*2); ctx.fill();
     ctx.restore();
 
     ctx.restore();
 
-    if (Math.random() < 0.9*strength){
+    // continuous edge embers, proportional to strength & bounce settle
+    const settle = clamp(openT,0,1);
+    if (Math.random() < 0.9*strength*settle){
       const a = Math.random()*Math.PI*2;
-      const ex = cx + Math.cos(a)*radius*(0.95+Math.random()*0.15);
-      const ey = cy + Math.sin(a)*radius*(0.95+Math.random()*0.15);
+      const ex = cx + Math.cos(a)*R*(0.95+Math.random()*0.15);
+      const ey = cy + Math.sin(a)*R*(0.95+Math.random()*0.15);
       emitSpark(ex, ey, a + (Math.random()-0.5), 0.6+Math.random()*1.4, 28+Math.random()*16);
     }
   }
 
   // ---------------------------------------------------------------
+  // energy outline around an open hand (fingertip -> fingertip -> wrist hull-ish spline)
+  function drawHandAura(pts, wristPt, hue){
+    const order = [wristPt, pts[0], pts[1], pts[2], pts[3], pts[4], wristPt];
+    ctx.save();
+    ctx.shadowColor = `hsla(${hue},100%,60%,0.85)`;
+    ctx.shadowBlur = 14;
+    ctx.strokeStyle = `hsla(${hue},95%,65%,0.55)`;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(order[0].x, order[0].y);
+    for (let i=1;i<order.length-1;i++){
+      const midx = (order[i].x+order[i+1].x)/2;
+      const midy = (order[i].y+order[i+1].y)/2;
+      ctx.quadraticCurveTo(order[i].x, order[i].y, midx, midy);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // fingertip glow dots
+    pts.forEach(p => {
+      const r = 3.2 + Math.sin(t*6 + p.x*0.05)*0.8;
+      ctx.save();
+      ctx.shadowColor = `hsla(${hue+10},100%,70%,0.95)`;
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = `hsla(${hue+15},100%,88%,0.95)`;
+      ctx.beginPath(); ctx.arc(p.x,p.y,r,0,Math.PI*2); ctx.fill();
+      ctx.restore();
+      if (Math.random() < 0.12) emitSpark(p.x,p.y, Math.random()*Math.PI*2, 0.3+Math.random()*0.6, hue, 0.8);
+    });
+  }
+
+  // ---------------------------------------------------------------
   // cat's-cradle string rendering between fingertip points
-  function drawThread(p1, p2, hue, alpha, bow){
+  function drawThread(p1, p2, hue, alpha, bow, widthMul){
     const mx = (p1.x+p2.x)/2, my = (p1.y+p2.y)/2;
     const dx = p2.x-p1.x, dy = p2.y-p1.y;
     const nx = -dy, ny = dx;
@@ -351,12 +546,13 @@
     const bowAmt = Math.sin(t*3 + (p1.x+p2.x)*0.01) * bow;
     const cx2 = mx + (nx/nlen) * bowAmt;
     const cy2 = my + (ny/nlen) * bowAmt;
+    const wm = widthMul || 1;
 
     ctx.save();
     ctx.shadowColor = `hsla(${hue},100%,60%,0.9)`;
     ctx.shadowBlur = 12;
     ctx.strokeStyle = `hsla(${hue},100%,70%,${alpha})`;
-    ctx.lineWidth = 2.1;
+    ctx.lineWidth = 2.1*wm;
     ctx.lineCap = "round";
     ctx.beginPath();
     ctx.moveTo(p1.x, p1.y);
@@ -365,14 +561,14 @@
 
     ctx.shadowBlur = 4;
     ctx.strokeStyle = `hsla(${hue+15},100%,88%,${alpha*0.9})`;
-    ctx.lineWidth = 0.9;
+    ctx.lineWidth = 0.9*wm;
     ctx.beginPath();
     ctx.moveTo(p1.x, p1.y);
     ctx.quadraticCurveTo(cx2, cy2, p2.x, p2.y);
     ctx.stroke();
     ctx.restore();
 
-    if (Math.random() < 0.06){
+    if (Math.random() < 0.07){
       const tt = Math.random();
       const bx = (1-tt)*(1-tt)*p1.x + 2*(1-tt)*tt*cx2 + tt*tt*p2.x;
       const by = (1-tt)*(1-tt)*p1.y + 2*(1-tt)*tt*cy2 + tt*tt*p2.y;
@@ -382,39 +578,59 @@
 
   // ---------------------------------------------------------------
   let smoothedPortals = [];
-  function lerp(a,b,f){ return a + (b-a)*f; }
+  let portalIdSeq = 1;
 
   function renderFrame(handsData, videoW, videoH){
     ctx.clearRect(0,0,W,H);
     t += 0.016;
-    if (!videoW || !videoH) return; // stream not ready yet
+    if (!videoW || !videoH){ stepShocks(); stepFlash(W/2,H/2); return; }
 
     const openHands = handsData.filter(h => h.open);
     const HAND_HUE = 34;
+    let threadCount = 0;
 
-    openHands.forEach(h => {
+    // per-hand self web + aura
+    const handPtsList = [];
+    openHands.forEach((h, hi) => {
       const pts = TIPS.map(i => toPixel(h.lm[i], videoW, videoH));
-      const seq = [0,1,2,3,4];
-      for (let i=0;i<seq.length;i++){
-        const a = pts[seq[i]], b = pts[seq[(i+1)%seq.length]];
-        drawThread(a, b, HAND_HUE, 0.55, 10);
+      const wristPt = toPixel(h.lm[0], videoW, videoH);
+      handPtsList.push({pts, wristPt});
+
+      drawHandAura(pts, wristPt, HAND_HUE + hi*4);
+
+      // pentagram-style star: connect each tip to the two non-adjacent tips
+      const n = pts.length;
+      for (let i=0;i<n;i++){
+        for (let skip=1; skip<=2; skip++){
+          const j = (i+skip)%n;
+          if (skip === 2 || i < j){
+            drawThread(pts[i], pts[j], HAND_HUE, skip===1?0.5:0.35, skip===1?10:18, skip===1?1:0.7);
+            threadCount++;
+          }
+        }
       }
-      drawThread(pts[0], pts[2], HAND_HUE+6, 0.4, 16);
-      drawThread(pts[1], pts[3], HAND_HUE+6, 0.4, 16);
     });
 
+    // cross-hand weave: dense cat's-cradle between both palms
     if (openHands.length >= 2){
-      const A = openHands[0], B = openHands[1];
-      const ptsA = TIPS.map(i => toPixel(A.lm[i], videoW, videoH));
-      const ptsB = TIPS.map(i => toPixel(B.lm[i], videoW, videoH));
+      const A = handPtsList[0], B = handPtsList[1];
       for (let i=0;i<5;i++){
-        drawThread(ptsA[i], ptsB[i], 40, 0.5, 22);
+        drawThread(A.pts[i], B.pts[i], 40, 0.55, 20, 1.1);
+        threadCount++;
       }
-      drawThread(ptsA[1], ptsB[4], 46, 0.65, 30);
-      drawThread(ptsA[4], ptsB[1], 46, 0.65, 30);
-      drawThread(ptsA[0], ptsB[2], 30, 0.4, 26);
+      const crosses = [[1,4],[4,1],[0,2],[2,0],[3,1],[1,3]];
+      crosses.forEach(([ai,bi]) => {
+        drawThread(A.pts[ai], B.pts[bi], 46, 0.55, 28, 0.9);
+        threadCount++;
+      });
+      // anchor strands wrist-to-wrist and wrist-to-far-tips (frames the whole cradle)
+      drawThread(A.wristPt, B.wristPt, 24, 0.35, 34, 1.3);
+      drawThread(A.wristPt, B.pts[4], 30, 0.3, 24, 0.7);
+      drawThread(B.wristPt, A.pts[4], 30, 0.3, 24, 0.7);
+      threadCount += 3;
     }
 
+    // --- compute portal target(s) ---
     let targets = [];
     if (openHands.length >= 2){
       const A = openHands[0], B = openHands[1];
@@ -423,19 +639,26 @@
       const px = toPixel(center, videoW, videoH);
       const spread = dist(ca,cb);
       const scaleRef = Math.max(palmScale(A.lm), palmScale(B.lm));
-      const radius = Math.max(60, (spread*1.05 + scaleRef*1.4) * Math.max(W,H) * 0.62);
-      targets.push({ x: px.x, y: px.y, r: radius, s: 1 });
+      const radius = Math.max(70, (spread*1.05 + scaleRef*1.4) * Math.max(W,H) * 0.62);
+      targets.push({ x: px.x, y: px.y, r: radius });
     } else if (openHands.length === 1){
       const h = openHands[0];
       const c = palmCenter(h.lm);
       const px = toPixel(c, videoW, videoH);
       const scaleRef = palmScale(h.lm);
-      const radius = Math.max(50, scaleRef * Math.max(W,H) * 0.95);
-      targets.push({ x: px.x, y: px.y, r: radius, s: 1 });
+      const radius = Math.max(55, scaleRef * Math.max(W,H) * 0.95);
+      targets.push({ x: px.x, y: px.y, r: radius });
     }
 
     if (targets.length){
-      while (smoothedPortals.length < targets.length) smoothedPortals.push({...targets[targets.length-1], s:0});
+      while (smoothedPortals.length < targets.length){
+        const nw = {...targets[targets.length-1], s:0, born: t, id: portalIdSeq++};
+        smoothedPortals.push(nw);
+        spawnShock(nw.x, nw.y, targets[targets.length-1].r*1.6, 32, 7);
+        spawnShock(nw.x, nw.y, targets[targets.length-1].r*1.2, 48, 4);
+        burst(nw.x, nw.y, 46, 30, 1.2, 4.5);
+        triggerFlash(0.85);
+      }
       while (smoothedPortals.length > targets.length) smoothedPortals.pop();
       smoothedPortals.forEach((p, i) => {
         p.x = lerp(p.x, targets[i].x, 0.18);
@@ -444,16 +667,33 @@
         p.s = lerp(p.s, 1, 0.12);
       });
     } else {
-      smoothedPortals.forEach(p => { p.s = lerp(p.s, 0, 0.08); });
+      smoothedPortals.forEach(p => { p.s = lerp(p.s, 0, 0.09); });
       smoothedPortals = smoothedPortals.filter(p => p.s > 0.02);
     }
 
-    smoothedPortals.forEach(p => drawPortal(p.x, p.y, p.r, p.s));
+    smoothedPortals.forEach(p => {
+      const openT = (t - p.born) / 0.9; // 0.9s opening animation window
+      drawPortal(p.x, p.y, p.r, p.s, openT);
+    });
+
+    stepShocks();
+    if (smoothedPortals.length) stepFlash(smoothedPortals[0].x, smoothedPortals[0].y);
+    else stepFlash(W/2,H/2);
 
     for (const s of pool){ s.step(); s.draw(ctx); }
 
-    hud.style.opacity = openHands.length ? 0.35 : 0.85;
-    hud.textContent = openHands.length >= 2
+    // --- HUD updates ---
+    hHands.textContent = openHands.length;
+    hThreads.textContent = threadCount;
+    const active = smoothedPortals.length > 0;
+    hState.textContent = openHands.length >= 2 ? "DOUBLE WEAVE" : (openHands.length === 1 ? "CHARGING" : (active ? "CLOSING" : "OFFLINE"));
+    const syncVal = openHands.length >= 2 ? 96 + Math.floor(Math.random()*4)
+                  : openHands.length === 1 ? 55 + Math.floor(Math.random()*20)
+                  : Math.max(0, Math.floor((smoothedPortals[0]?.s||0)*30));
+    hSync.textContent = String(syncVal).padStart(2,"0") + "%";
+
+    hudCenter.style.opacity = openHands.length ? 0.35 : 0.85;
+    hudCenter.textContent = openHands.length >= 2
       ? "Cat's cradle woven — portal stabilizing"
       : openHands.length === 1
         ? "Portal opening — spread your fingers wide"
