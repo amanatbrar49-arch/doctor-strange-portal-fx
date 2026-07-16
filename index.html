@@ -2,336 +2,514 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Sling Ring Portal</title>
+<title>Sling Ring Portal — Hand Tracked</title>
 <style>
   html, body {
-    margin: 0;
-    padding: 0;
-    width: 100%;
-    height: 100%;
-    background: #000;
-    overflow: hidden;
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #000; overflow: hidden;
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
   }
   #stage {
     position: relative;
-    width: 100vw;
-    height: 100vh;
+    width: 100vw; height: 100vh;
     background: #000;
   }
-  canvas#embers {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    mix-blend-mode: screen;
+  /* mirror both layers together so drawing stays aligned to the live image */
+  #mirror {
+    position: absolute; inset: 0;
+    transform: scaleX(-1);
+  }
+  video#cam {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    filter: brightness(0.72) contrast(1.08) saturate(0.9);
+  }
+  canvas#fx {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+  }
+  #vignette {
+    position: absolute; inset: 0;
     pointer-events: none;
+    background: radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 45%, rgba(0,0,0,0.75) 100%);
   }
-  svg#portal {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
+  #hud {
+    position: absolute; top: 18px; left: 50%; transform: translateX(-50%);
+    color: #ffd9a0; font-size: 13px; letter-spacing: 0.06em;
+    text-transform: uppercase; opacity: 0.8;
+    text-shadow: 0 0 10px rgba(255,140,20,0.8);
+    pointer-events: none; text-align: center;
+    transition: opacity 0.4s ease;
   }
-
-  /* ---- rotation animations, independent speeds/directions like the reference ---- */
-  .spin-cw    { animation: spinCW linear infinite; transform-origin: 300px 300px; }
-  .spin-ccw   { animation: spinCCW linear infinite; transform-origin: 300px 300px; }
-
-  @keyframes spinCW  { from { transform: rotate(0deg);   } to { transform: rotate(360deg); } }
-  @keyframes spinCCW { from { transform: rotate(360deg); } to { transform: rotate(0deg);   } }
-
-  .ring-outerSpikes { animation-duration: 34s; }
-  .ring-tickOuter    { animation-duration: 22s; }
-  .ring-dashMid      { animation-duration: 17s; }
-  .ring-tickInner    { animation-duration: 12s; }
-  .ring-glyphInner   { animation-duration: 9s;  }
-
-  .core {
-    animation: corePulse 1.6s ease-in-out infinite;
-    transform-origin: 300px 300px;
+  #startOverlay {
+    position: absolute; inset: 0;
+    background: #000;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 18px; color: #ffe3ba; text-align: center; z-index: 10;
   }
-  @keyframes corePulse {
-    0%, 100% { transform: scale(1);    opacity: 0.92; }
-    50%      { transform: scale(1.08); opacity: 1;    }
+  #startOverlay h1 {
+    font-weight: 500; font-size: 20px; letter-spacing: 0.05em;
+    color: #ffc266; text-shadow: 0 0 18px rgba(255,140,20,0.6); margin: 0;
   }
-
-  .burstSpikes {
-    animation: burstFlicker 0.18s steps(2) infinite, spinCW 40s linear infinite;
-    transform-origin: 300px 300px;
+  #startOverlay p { max-width: 340px; font-size: 13px; opacity: 0.65; line-height: 1.5; margin: 0; }
+  #startBtn {
+    padding: 12px 30px; font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase;
+    background: linear-gradient(135deg, #ff9a2e, #d94f00);
+    color: #fff8ec; border: none; border-radius: 30px; cursor: pointer;
+    box-shadow: 0 0 24px rgba(255,120,20,0.55);
   }
-  @keyframes burstFlicker {
-    0%   { opacity: 0.75; }
-    50%  { opacity: 1;    }
-    100% { opacity: 0.85; }
-  }
-
-  .flicker {
-    animation: flick 0.25s steps(3) infinite;
-  }
-  @keyframes flick {
-    0%   { opacity: 1;    }
-    33%  { opacity: 0.82; }
-    66%  { opacity: 1;    }
-    100% { opacity: 0.9;  }
-  }
+  #startBtn:active { transform: scale(0.97); }
+  #loadingNote { font-size: 11px; opacity: 0.5; }
+  .hidden { display: none !important; }
 </style>
 </head>
 <body>
 <div id="stage">
-  <svg id="portal" viewBox="0 0 600 600" xmlns="http://www.w3.org/2000/svg">
-    <defs>
-      <radialGradient id="coreGrad" cx="50%" cy="50%" r="50%">
-        <stop offset="0%"  stop-color="#fffaf0"/>
-        <stop offset="18%" stop-color="#ffe9b0"/>
-        <stop offset="38%" stop-color="#ffb238"/>
-        <stop offset="62%" stop-color="#ff7a10"/>
-        <stop offset="82%" stop-color="#c9430a"/>
-        <stop offset="100%" stop-color="rgba(120,30,0,0)"/>
-      </radialGradient>
+  <div id="startOverlay">
+    <h1>Sling Ring Portal</h1>
+    <p>Allow camera access, then hold your palm open toward the camera —
+       spread your fingers to weave the threads, and a portal will burn open at your hand.
+       Show both palms for a full cat's‑cradle web.</p>
+    <button id="startBtn">Open Camera</button>
+    <div id="loadingNote"></div>
+  </div>
 
-      <radialGradient id="haze" cx="50%" cy="50%" r="50%">
-        <stop offset="0%"  stop-color="rgba(255,140,30,0.55)"/>
-        <stop offset="45%" stop-color="rgba(255,90,10,0.22)"/>
-        <stop offset="100%" stop-color="rgba(255,60,0,0)"/>
-      </radialGradient>
-
-      <linearGradient id="ringStroke" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%"  stop-color="#ffd27a"/>
-        <stop offset="50%" stop-color="#ff8c1a"/>
-        <stop offset="100%" stop-color="#e05a00"/>
-      </linearGradient>
-
-      <filter id="glowSoft" x="-100%" y="-100%" width="300%" height="300%">
-        <feGaussianBlur stdDeviation="1.3" result="b"/>
-        <feMerge>
-          <feMergeNode in="b"/>
-          <feMergeNode in="SourceGraphic"/>
-        </feMerge>
-      </filter>
-
-      <filter id="glowStrong" x="-150%" y="-150%" width="400%" height="400%">
-        <feGaussianBlur stdDeviation="7" result="b"/>
-        <feMerge>
-          <feMergeNode in="b"/>
-          <feMergeNode in="b"/>
-          <feMergeNode in="SourceGraphic"/>
-        </feMerge>
-      </filter>
-
-      <filter id="glowCore" x="-200%" y="-200%" width="500%" height="500%">
-        <feGaussianBlur stdDeviation="14" result="b"/>
-        <feMerge>
-          <feMergeNode in="b"/>
-          <feMergeNode in="SourceGraphic"/>
-        </feMerge>
-      </filter>
-
-      <!-- outer arrow / spike ring pattern -->
-      <g id="spikeUnit">
-        <path d="M0,-238 L6,-214 L-6,-214 Z" fill="url(#ringStroke)"/>
-      </g>
-
-      <!-- tick mark unit -->
-      <g id="tickUnit">
-        <rect x="-1.4" y="-206" width="2.8" height="14" fill="#ffb356"/>
-      </g>
-
-      <!-- short glyph tick for inner ring -->
-      <g id="glyphTick">
-        <rect x="-1" y="-150" width="2" height="10" fill="#ffe3a8"/>
-      </g>
-    </defs>
-
-    <!-- ambient haze behind everything -->
-    <circle cx="300" cy="300" r="260" fill="url(#haze)"/>
-
-    <!-- outer thin base ring -->
-    <circle cx="300" cy="300" r="238" fill="none" stroke="#8a3a06" stroke-width="1.5" opacity="0.55"/>
-
-    <!-- outer rotating spike ring (34s) -->
-    <g class="spin-cw ring-outerSpikes" filter="url(#glowSoft)">
-      <g transform="translate(300,300)">
-        <use href="#spikeUnit" transform="rotate(0)"/>
-        <use href="#spikeUnit" transform="rotate(12)"/>
-        <use href="#spikeUnit" transform="rotate(24)"/>
-        <use href="#spikeUnit" transform="rotate(36)"/>
-        <use href="#spikeUnit" transform="rotate(48)"/>
-        <use href="#spikeUnit" transform="rotate(60)"/>
-        <use href="#spikeUnit" transform="rotate(72)"/>
-        <use href="#spikeUnit" transform="rotate(84)"/>
-        <use href="#spikeUnit" transform="rotate(96)"/>
-        <use href="#spikeUnit" transform="rotate(108)"/>
-        <use href="#spikeUnit" transform="rotate(120)"/>
-        <use href="#spikeUnit" transform="rotate(132)"/>
-        <use href="#spikeUnit" transform="rotate(144)"/>
-        <use href="#spikeUnit" transform="rotate(156)"/>
-        <use href="#spikeUnit" transform="rotate(168)"/>
-        <use href="#spikeUnit" transform="rotate(180)"/>
-        <use href="#spikeUnit" transform="rotate(192)"/>
-        <use href="#spikeUnit" transform="rotate(204)"/>
-        <use href="#spikeUnit" transform="rotate(216)"/>
-        <use href="#spikeUnit" transform="rotate(228)"/>
-        <use href="#spikeUnit" transform="rotate(240)"/>
-        <use href="#spikeUnit" transform="rotate(252)"/>
-        <use href="#spikeUnit" transform="rotate(264)"/>
-        <use href="#spikeUnit" transform="rotate(276)"/>
-        <use href="#spikeUnit" transform="rotate(288)"/>
-        <use href="#spikeUnit" transform="rotate(300)"/>
-        <use href="#spikeUnit" transform="rotate(312)"/>
-        <use href="#spikeUnit" transform="rotate(324)"/>
-        <use href="#spikeUnit" transform="rotate(336)"/>
-        <use href="#spikeUnit" transform="rotate(348)"/>
-      </g>
-    </g>
-
-    <!-- second ring: dense tick marks, counter rotate (22s) -->
-    <g class="spin-ccw ring-tickOuter" id="tickOuterGroup">
-      <circle cx="300" cy="300" r="204" fill="none" stroke="#5c2604" stroke-width="1" opacity="0.5"/>
-    </g>
-
-    <!-- dashed mid ring, rotate (17s) -->
-    <g class="spin-cw ring-dashMid" filter="url(#glowSoft)">
-      <circle cx="300" cy="300" r="176" fill="none" stroke="#ff9a34" stroke-width="3"
-              stroke-dasharray="4 10" opacity="0.85"/>
-    </g>
-
-    <!-- inner tick ring, counter rotate fast (12s) -->
-    <g class="spin-ccw ring-tickInner" id="tickInnerGroup">
-      <circle cx="300" cy="300" r="150" fill="none" stroke="#6b2c05" stroke-width="1" opacity="0.5"/>
-    </g>
-
-    <!-- bright thin glyph ring closest to core (9s) -->
-    <g class="spin-cw ring-glyphInner" filter="url(#glowSoft)">
-      <circle cx="300" cy="300" r="128" fill="none" stroke="#ffc772" stroke-width="2" opacity="0.9"/>
-    </g>
-
-    <!-- solid bright rim just outside the core -->
-    <circle class="flicker" cx="300" cy="300" r="98" fill="none" stroke="#ffd48a" stroke-width="4"
-            filter="url(#glowStrong)" opacity="0.95"/>
-
-    <!-- radiant burst spikes behind the core -->
-    <g class="burstSpikes" filter="url(#glowStrong)">
-      <g transform="translate(300,300)" id="burstGroup" stroke="#ffb14d" stroke-width="2.4" stroke-linecap="round"></g>
-    </g>
-
-    <!-- glowing core -->
-    <circle class="core" cx="300" cy="300" r="80" fill="url(#coreGrad)" filter="url(#glowCore)"/>
-    <circle class="core" cx="300" cy="300" r="34" fill="#fffdf5" filter="url(#glowStrong)" opacity="0.95"/>
-  </svg>
-
-  <canvas id="embers"></canvas>
+  <div id="mirror">
+    <video id="cam" autoplay playsinline muted></video>
+    <canvas id="fx"></canvas>
+  </div>
+  <div id="vignette"></div>
+  <div id="hud">Show your palm to open a portal</div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
 <script>
 (function(){
-  // ---- build tick rings with many <use> copies (kept out of the static markup for brevity) ----
-  const NS = "http://www.w3.org/2000/svg";
+  "use strict";
 
-  function fillTicks(groupId, count, templateId, radiusAdjustStroke){
-    const g = document.getElementById(groupId);
-    const inner = document.createElementNS(NS, "g");
-    inner.setAttribute("transform", "translate(300,300)");
-    for (let i = 0; i < count; i++){
-      const use = document.createElementNS(NS, "use");
-      use.setAttributeNS("http://www.w3.org/1999/xlink", "href", "#" + templateId);
-      use.setAttribute("href", "#" + templateId);
-      use.setAttribute("transform", "rotate(" + (360 / count * i) + ")");
-      inner.appendChild(use);
-    }
-    g.appendChild(inner);
-  }
-  fillTicks("tickOuterGroup", 48, "tickUnit");
-  fillTicks("tickInnerGroup", 40, "glyphTick");
+  const video   = document.getElementById("cam");
+  const canvas  = document.getElementById("fx");
+  const ctx     = canvas.getContext("2d");
+  const hud     = document.getElementById("hud");
+  const overlay = document.getElementById("startOverlay");
+  const loadingNote = document.getElementById("loadingNote");
 
-  // ---- radiant burst lines from core ----
-  const burst = document.getElementById("burstGroup");
-  const spikeCount = 24;
-  for (let i = 0; i < spikeCount; i++){
-    const angle = (Math.PI * 2 / spikeCount) * i;
-    const len = 60 + (i % 3) * 14;
-    const x1 = Math.cos(angle) * 40, y1 = Math.sin(angle) * 40;
-    const x2 = Math.cos(angle) * (40 + len), y2 = Math.sin(angle) * (40 + len);
-    const line = document.createElementNS(NS, "line");
-    line.setAttribute("x1", x1); line.setAttribute("y1", y1);
-    line.setAttribute("x2", x2); line.setAttribute("y2", y2);
-    line.setAttribute("opacity", (0.4 + (i % 4) * 0.15).toFixed(2));
-    burst.appendChild(line);
-  }
-
-  // ---- ember / spark particle system on canvas ----
-  const canvas = document.getElementById("embers");
-  const ctx = canvas.getContext("2d");
-  let w, h, cx, cy;
-
+  let W = 0, H = 0;
   function resize(){
-    w = canvas.width  = window.innerWidth;
-    h = canvas.height = window.innerHeight;
-    cx = w / 2; cy = h / 2;
+    W = canvas.width  = window.innerWidth;
+    H = canvas.height = window.innerHeight;
   }
   window.addEventListener("resize", resize);
   resize();
 
-  const PORTAL_R = Math.min(w, h) * 0.4; // matches svg viewBox scaling roughly
+  // ---------------------------------------------------------------
+  // Hand landmark indices we care about
+  // 0 wrist, 4 thumb tip, 8 index tip, 12 middle tip, 16 ring tip, 20 pinky tip
+  const TIPS = [4, 8, 12, 16, 20];
+  const PIPS = [3, 6, 10, 14, 18];
 
-  function rand(a, b){ return a + Math.random() * (b - a); }
+  function dist(a, b){
+    const dx = a.x - b.x, dy = a.y - b.y, dz = (a.z||0) - (b.z||0);
+    return Math.sqrt(dx*dx + dy*dy + dz*dz);
+  }
 
-  class Ember {
-    constructor(){ this.reset(); }
-    reset(){
-      const angle = rand(0, Math.PI * 2);
-      const r = rand(0.75, 1.05) * currentRadius();
-      this.angle = angle;
-      this.radius = r;
-      this.speed = rand(0.15, 0.6);
-      this.outward = rand(0.15, 0.9);
-      this.size = rand(0.8, 2.6);
+  function isOpenPalm(lm){
+    const wrist = lm[0];
+    let extended = 0;
+    for (let i = 0; i < 5; i++){
+      const tip = lm[TIPS[i]], pip = lm[PIPS[i]];
+      if (dist(tip, wrist) > dist(pip, wrist) * 1.12) extended++;
+    }
+    const palmSize = dist(lm[0], lm[9]) || 0.001;
+    const span = dist(lm[4], lm[20]) / palmSize;
+    return extended >= 4 && span > 1.15;
+  }
+
+  function palmCenter(lm){
+    const idxs = [0, 5, 9, 13, 17];
+    let x=0,y=0,z=0;
+    idxs.forEach(i => { x += lm[i].x; y += lm[i].y; z += lm[i].z||0; });
+    return { x: x/idxs.length, y: y/idxs.length, z: z/idxs.length };
+  }
+
+  function palmScale(lm){
+    return dist(lm[0], lm[9]); // wrist to middle mcp, normalized 0-1 units
+  }
+
+  // convert normalized landmark (0..1) to canvas pixel space, replicating object-fit:cover
+  function toPixel(pt, videoW, videoH){
+    const scale = Math.max(W / videoW, H / videoH);
+    const drawW = videoW * scale, drawH = videoH * scale;
+    const offX = (W - drawW) / 2, offY = (H - drawH) / 2;
+    return { x: offX + pt.x * drawW, y: offY + pt.y * drawH };
+  }
+
+  // ---------------------------------------------------------------
+  // Particle pool: embers + string sparks
+  class Spark {
+    constructor(){ this.life = 0; this.maxLife = 1; this.dead = true; }
+    spawnAt(x, y, ang, spd, hueBase){
+      this.x = x; this.y = y;
+      this.vx = Math.cos(ang) * spd; this.vy = Math.sin(ang) * spd;
+      this.size = 0.8 + Math.random()*2.2;
       this.life = 0;
-      this.maxLife = rand(40, 130);
-      this.hue = rand(20, 45); // orange-gold
-      this.wobble = rand(0, Math.PI * 2);
+      this.maxLife = 26 + Math.random()*40;
+      this.hue = hueBase + Math.random()*14 - 7;
+      this.dead = false;
+      this.drag = 0.96;
     }
     step(){
+      if (this.dead) return;
       this.life++;
-      this.angle += this.speed * 0.01;
-      this.radius += this.outward * 0.9;
-      this.wobble += 0.15;
-      if (this.life > this.maxLife || this.radius > Math.max(w,h) * 0.65) this.reset();
+      this.vy += 0.018;
+      this.vx *= this.drag; this.vy *= this.drag;
+      this.x += this.vx; this.y += this.vy;
+      if (this.life > this.maxLife) this.dead = true;
     }
-    draw(){
-      const x = cx + Math.cos(this.angle) * this.radius + Math.sin(this.wobble) * 3;
-      const y = cy + Math.sin(this.angle) * this.radius + Math.cos(this.wobble) * 3;
-      const lifeRatio = 1 - this.life / this.maxLife;
-      const alpha = Math.max(0, lifeRatio);
+    draw(ctx){
+      if (this.dead) return;
+      const a = Math.max(0, 1 - this.life/this.maxLife);
       ctx.beginPath();
-      const grad = ctx.createRadialGradient(x, y, 0, x, y, this.size * 4);
-      grad.addColorStop(0, `hsla(${this.hue}, 100%, 75%, ${alpha})`);
-      grad.addColorStop(0.4, `hsla(${this.hue - 5}, 100%, 55%, ${alpha * 0.6})`);
-      grad.addColorStop(1, `hsla(${this.hue - 10}, 100%, 40%, 0)`);
-      ctx.fillStyle = grad;
-      ctx.arc(x, y, this.size * 4, 0, Math.PI * 2);
+      const g = ctx.createRadialGradient(this.x,this.y,0,this.x,this.y,this.size*4);
+      g.addColorStop(0, `hsla(${this.hue},100%,78%,${a})`);
+      g.addColorStop(0.5, `hsla(${this.hue-6},100%,55%,${a*0.55})`);
+      g.addColorStop(1, `hsla(${this.hue-10},100%,40%,0)`);
+      ctx.fillStyle = g;
+      ctx.arc(this.x, this.y, this.size*4, 0, Math.PI*2);
       ctx.fill();
-
       ctx.beginPath();
-      ctx.fillStyle = `hsla(${this.hue + 10}, 100%, 90%, ${alpha})`;
-      ctx.arc(x, y, this.size * 0.6, 0, Math.PI * 2);
+      ctx.fillStyle = `hsla(${this.hue+10},100%,92%,${a})`;
+      ctx.arc(this.x, this.y, this.size*0.55, 0, Math.PI*2);
       ctx.fill();
     }
   }
 
-  function currentRadius(){
-    return Math.min(w, h) * 0.36;
+  const POOL_SIZE = 260;
+  const pool = Array.from({length: POOL_SIZE}, () => new Spark());
+  let poolCursor = 0;
+  function emitSpark(x, y, ang, spd, hue){
+    const s = pool[poolCursor];
+    poolCursor = (poolCursor + 1) % POOL_SIZE;
+    s.spawnAt(x, y, ang, spd, hue);
   }
 
-  const embers = [];
-  const EMBER_COUNT = 90;
-  for (let i = 0; i < EMBER_COUNT; i++) embers.push(new Ember());
+  // ---------------------------------------------------------------
+  // Portal ring rendering (canvas-native)
+  let t = 0;
 
-  function animate(){
-    ctx.clearRect(0, 0, w, h);
-    for (const e of embers){ e.step(); e.draw(); }
-    requestAnimationFrame(animate);
+  function drawPortal(cx, cy, radius, strength){
+    if (!isFinite(cx) || !isFinite(cy) || !isFinite(radius) || radius <= 0 || strength <= 0.001) return;
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    let g = ctx.createRadialGradient(0,0,0,0,0,radius*1.35);
+    g.addColorStop(0, `rgba(255,140,30,${0.45*strength})`);
+    g.addColorStop(0.5, `rgba(255,90,10,${0.18*strength})`);
+    g.addColorStop(1, "rgba(255,60,0,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0,0,radius*1.35,0,Math.PI*2); ctx.fill();
+
+    ctx.strokeStyle = `rgba(138,58,6,${0.55*strength})`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(0,0,radius,0,Math.PI*2); ctx.stroke();
+
+    ctx.save();
+    ctx.rotate(t*0.09);
+    ctx.shadowColor = "rgba(255,150,40,0.9)";
+    ctx.shadowBlur = 6;
+    const spikeN = 30;
+    for (let i=0;i<spikeN;i++){
+      const a = (Math.PI*2/spikeN)*i;
+      ctx.save();
+      ctx.rotate(a);
+      ctx.beginPath();
+      ctx.moveTo(0,-radius);
+      ctx.lineTo(radius*0.026, -radius*0.895);
+      ctx.lineTo(-radius*0.026, -radius*0.895);
+      ctx.closePath();
+      ctx.fillStyle = `rgba(255,150,40,${0.9*strength})`;
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    ctx.save();
+    ctx.rotate(-t*0.14);
+    ctx.strokeStyle = `rgba(255,179,86,${0.85*strength})`;
+    ctx.lineWidth = radius*0.006;
+    const tickN = 46;
+    for (let i=0;i<tickN;i++){
+      const a = (Math.PI*2/tickN)*i;
+      const r1 = radius*0.855, r2 = radius*0.915;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a)*r1, Math.sin(a)*r1);
+      ctx.lineTo(Math.cos(a)*r2, Math.sin(a)*r2);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.save();
+    ctx.rotate(t*0.2);
+    ctx.strokeStyle = `rgba(255,154,52,${0.85*strength})`;
+    ctx.lineWidth = radius*0.014;
+    ctx.setLineDash([radius*0.02, radius*0.045]);
+    ctx.beginPath(); ctx.arc(0,0,radius*0.735,0,Math.PI*2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    ctx.save();
+    ctx.rotate(-t*0.28);
+    ctx.strokeStyle = `rgba(255,227,168,${0.85*strength})`;
+    ctx.lineWidth = radius*0.005;
+    const tickN2 = 38;
+    for (let i=0;i<tickN2;i++){
+      const a = (Math.PI*2/tickN2)*i;
+      const r1 = radius*0.60, r2 = radius*0.645;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a)*r1, Math.sin(a)*r1);
+      ctx.lineTo(Math.cos(a)*r2, Math.sin(a)*r2);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.save();
+    ctx.rotate(t*0.32);
+    ctx.strokeStyle = `rgba(255,199,114,${0.9*strength})`;
+    ctx.lineWidth = radius*0.009;
+    ctx.beginPath(); ctx.arc(0,0,radius*0.535,0,Math.PI*2); ctx.stroke();
+    ctx.restore();
+
+    const flick = 0.85 + Math.sin(t*9)*0.08 + (Math.random()*0.06);
+    ctx.save();
+    ctx.shadowColor = "rgba(255,190,110,0.9)";
+    ctx.shadowBlur = 14;
+    ctx.strokeStyle = `rgba(255,212,138,${flick*strength})`;
+    ctx.lineWidth = radius*0.018;
+    ctx.beginPath(); ctx.arc(0,0,radius*0.41,0,Math.PI*2); ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.rotate(t*0.11);
+    ctx.shadowColor = "rgba(255,150,60,0.8)";
+    ctx.shadowBlur = 10;
+    ctx.strokeStyle = `rgba(255,177,77,${0.7*strength})`;
+    ctx.lineWidth = radius*0.01;
+    ctx.lineCap = "round";
+    const spikes = 22;
+    for (let i=0;i<spikes;i++){
+      const a = (Math.PI*2/spikes)*i;
+      const len = radius*(0.22 + (i%3)*0.05);
+      const r1 = radius*0.17;
+      ctx.globalAlpha = 0.4 + (i%4)*0.15;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a)*r1, Math.sin(a)*r1);
+      ctx.lineTo(Math.cos(a)*(r1+len), Math.sin(a)*(r1+len));
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+
+    const pulse = 1 + Math.sin(t*4)*0.045;
+    let core = ctx.createRadialGradient(0,0,0,0,0,radius*0.34*pulse);
+    core.addColorStop(0.0, "#fffaf0");
+    core.addColorStop(0.18, "#ffe9b0");
+    core.addColorStop(0.38, "#ffb238");
+    core.addColorStop(0.62, "#ff7a10");
+    core.addColorStop(0.82, "#c9430a");
+    core.addColorStop(1.0, "rgba(120,30,0,0)");
+    ctx.save();
+    ctx.shadowColor = "rgba(255,150,40,0.8)";
+    ctx.shadowBlur = 30;
+    ctx.fillStyle = core;
+    ctx.globalAlpha = strength;
+    ctx.beginPath(); ctx.arc(0,0,radius*0.34*pulse,0,Math.PI*2); ctx.fill();
+
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = "rgba(255,253,245,0.95)";
+    ctx.beginPath(); ctx.arc(0,0,radius*0.145*pulse,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+
+    ctx.restore();
+
+    if (Math.random() < 0.9*strength){
+      const a = Math.random()*Math.PI*2;
+      const ex = cx + Math.cos(a)*radius*(0.95+Math.random()*0.15);
+      const ey = cy + Math.sin(a)*radius*(0.95+Math.random()*0.15);
+      emitSpark(ex, ey, a + (Math.random()-0.5), 0.6+Math.random()*1.4, 28+Math.random()*16);
+    }
   }
-  animate();
+
+  // ---------------------------------------------------------------
+  // cat's-cradle string rendering between fingertip points
+  function drawThread(p1, p2, hue, alpha, bow){
+    const mx = (p1.x+p2.x)/2, my = (p1.y+p2.y)/2;
+    const dx = p2.x-p1.x, dy = p2.y-p1.y;
+    const nx = -dy, ny = dx;
+    const nlen = Math.hypot(nx,ny) || 1;
+    const bowAmt = Math.sin(t*3 + (p1.x+p2.x)*0.01) * bow;
+    const cx2 = mx + (nx/nlen) * bowAmt;
+    const cy2 = my + (ny/nlen) * bowAmt;
+
+    ctx.save();
+    ctx.shadowColor = `hsla(${hue},100%,60%,0.9)`;
+    ctx.shadowBlur = 12;
+    ctx.strokeStyle = `hsla(${hue},100%,70%,${alpha})`;
+    ctx.lineWidth = 2.1;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.quadraticCurveTo(cx2, cy2, p2.x, p2.y);
+    ctx.stroke();
+
+    ctx.shadowBlur = 4;
+    ctx.strokeStyle = `hsla(${hue+15},100%,88%,${alpha*0.9})`;
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.quadraticCurveTo(cx2, cy2, p2.x, p2.y);
+    ctx.stroke();
+    ctx.restore();
+
+    if (Math.random() < 0.06){
+      const tt = Math.random();
+      const bx = (1-tt)*(1-tt)*p1.x + 2*(1-tt)*tt*cx2 + tt*tt*p2.x;
+      const by = (1-tt)*(1-tt)*p1.y + 2*(1-tt)*tt*cy2 + tt*tt*p2.y;
+      emitSpark(bx, by, Math.random()*Math.PI*2, 0.3+Math.random()*0.5, hue);
+    }
+  }
+
+  // ---------------------------------------------------------------
+  let smoothedPortals = [];
+  function lerp(a,b,f){ return a + (b-a)*f; }
+
+  function renderFrame(handsData, videoW, videoH){
+    ctx.clearRect(0,0,W,H);
+    t += 0.016;
+    if (!videoW || !videoH) return; // stream not ready yet
+
+    const openHands = handsData.filter(h => h.open);
+    const HAND_HUE = 34;
+
+    openHands.forEach(h => {
+      const pts = TIPS.map(i => toPixel(h.lm[i], videoW, videoH));
+      const seq = [0,1,2,3,4];
+      for (let i=0;i<seq.length;i++){
+        const a = pts[seq[i]], b = pts[seq[(i+1)%seq.length]];
+        drawThread(a, b, HAND_HUE, 0.55, 10);
+      }
+      drawThread(pts[0], pts[2], HAND_HUE+6, 0.4, 16);
+      drawThread(pts[1], pts[3], HAND_HUE+6, 0.4, 16);
+    });
+
+    if (openHands.length >= 2){
+      const A = openHands[0], B = openHands[1];
+      const ptsA = TIPS.map(i => toPixel(A.lm[i], videoW, videoH));
+      const ptsB = TIPS.map(i => toPixel(B.lm[i], videoW, videoH));
+      for (let i=0;i<5;i++){
+        drawThread(ptsA[i], ptsB[i], 40, 0.5, 22);
+      }
+      drawThread(ptsA[1], ptsB[4], 46, 0.65, 30);
+      drawThread(ptsA[4], ptsB[1], 46, 0.65, 30);
+      drawThread(ptsA[0], ptsB[2], 30, 0.4, 26);
+    }
+
+    let targets = [];
+    if (openHands.length >= 2){
+      const A = openHands[0], B = openHands[1];
+      const ca = palmCenter(A.lm), cb = palmCenter(B.lm);
+      const center = { x:(ca.x+cb.x)/2, y:(ca.y+cb.y)/2 };
+      const px = toPixel(center, videoW, videoH);
+      const spread = dist(ca,cb);
+      const scaleRef = Math.max(palmScale(A.lm), palmScale(B.lm));
+      const radius = Math.max(60, (spread*1.05 + scaleRef*1.4) * Math.max(W,H) * 0.62);
+      targets.push({ x: px.x, y: px.y, r: radius, s: 1 });
+    } else if (openHands.length === 1){
+      const h = openHands[0];
+      const c = palmCenter(h.lm);
+      const px = toPixel(c, videoW, videoH);
+      const scaleRef = palmScale(h.lm);
+      const radius = Math.max(50, scaleRef * Math.max(W,H) * 0.95);
+      targets.push({ x: px.x, y: px.y, r: radius, s: 1 });
+    }
+
+    if (targets.length){
+      while (smoothedPortals.length < targets.length) smoothedPortals.push({...targets[targets.length-1], s:0});
+      while (smoothedPortals.length > targets.length) smoothedPortals.pop();
+      smoothedPortals.forEach((p, i) => {
+        p.x = lerp(p.x, targets[i].x, 0.18);
+        p.y = lerp(p.y, targets[i].y, 0.18);
+        p.r = lerp(p.r, targets[i].r, 0.14);
+        p.s = lerp(p.s, 1, 0.12);
+      });
+    } else {
+      smoothedPortals.forEach(p => { p.s = lerp(p.s, 0, 0.08); });
+      smoothedPortals = smoothedPortals.filter(p => p.s > 0.02);
+    }
+
+    smoothedPortals.forEach(p => drawPortal(p.x, p.y, p.r, p.s));
+
+    for (const s of pool){ s.step(); s.draw(ctx); }
+
+    hud.style.opacity = openHands.length ? 0.35 : 0.85;
+    hud.textContent = openHands.length >= 2
+      ? "Cat's cradle woven — portal stabilizing"
+      : openHands.length === 1
+        ? "Portal opening — spread your fingers wide"
+        : "Show your palm to open a portal";
+  }
+
+  // ---------------------------------------------------------------
+  let latestHands = [];
+  let videoW = 1280, videoH = 720;
+
+  const hands = new Hands({
+    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+  });
+  hands.setOptions({
+    maxNumHands: 2,
+    modelComplexity: 1,
+    minDetectionConfidence: 0.7,
+    minTrackingConfidence: 0.6
+  });
+  hands.onResults((results) => {
+    videoW = results.image.width; videoH = results.image.height;
+    const list = (results.multiHandLandmarks || []).map(lm => ({ lm, open: isOpenPalm(lm) }));
+    latestHands = list;
+  });
+
+  function loop(){
+    renderFrame(latestHands, videoW, videoH);
+    requestAnimationFrame(loop);
+  }
+
+  // ---------------------------------------------------------------
+  document.getElementById("startBtn").addEventListener("click", async () => {
+    loadingNote.textContent = "Requesting camera…";
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: 1280, height: 720, facingMode: "user" },
+        audio: false
+      });
+      video.srcObject = stream;
+      await video.play();
+
+      loadingNote.textContent = "Loading hand-tracking model…";
+
+      const camera = new Camera(video, {
+        onFrame: async () => { await hands.send({ image: video }); },
+        width: 1280,
+        height: 720
+      });
+      camera.start();
+
+      overlay.classList.add("hidden");
+      requestAnimationFrame(loop);
+    } catch (err){
+      loadingNote.textContent = "Camera access failed: " + err.message;
+    }
+  });
 })();
 </script>
 </body>
